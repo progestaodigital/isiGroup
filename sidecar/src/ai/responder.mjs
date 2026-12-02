@@ -35,17 +35,25 @@ export function createResponder(db, wa) {
     return true;
   }
 
+  // Ids (parte de usuario) das NOSSAS contas: telefone gravado + jid/lid da sessao.
+  // Em grupo com enderecamento @lid (hoje o padrao), remetente, mencao e reply
+  // chegam como `<lid>@lid` — so o telefone nunca casaria. O lid so existe em
+  // memoria (state.me.lid), por isso vem do `wa` e nao do banco.
+  function ownIds(accountId) {
+    const rows = accountId != null
+      ? db.prepare('SELECT id, jid FROM accounts WHERE id = ?').all(accountId)
+      : db.prepare('SELECT id, jid FROM accounts').all();
+    const ids = new Set();
+    for (const r of rows) {
+      const me = wa.getAccountState?.(r.id)?.me;
+      for (const j of [r.jid, me?.jid, me?.lid]) if (userPart(j)) ids.add(userPart(j));
+    }
+    return ids;
+  }
+
   // O remetente e uma das NOSSAS contas? (anti-loop multi-chip)
-  // Compara por id, jid e lid, porque o Baileys 7 identifica participante por
-  // @lid e nao pelo telefone — ver o gotcha do @lid no CLAUDE.md.
   function isOwnAccount(sender) {
-    if (!sender) return false;
-    const base = String(sender).split('@')[0].split(':')[0];
-    const rows = db.prepare('SELECT jid FROM accounts WHERE jid IS NOT NULL').all();
-    return rows.some((r) => {
-      const mine = String(r.jid).split('@')[0].split(':')[0];
-      return mine && mine === base;
-    });
+    return !!sender && ownIds().has(userPart(sender));
   }
 
   // A mensagem menciona o chip que a recebeu (ou responde a uma dele)?
@@ -60,10 +68,8 @@ export function createResponder(db, wa) {
     // continuar a conversa com o bot.
     if (ctx.participant && isOwnAccount(ctx.participant)) return true;
 
-    const acct = db.prepare('SELECT jid FROM accounts WHERE id = ?').get(info.account_id);
-    if (!acct?.jid) return false;
-    const meu = String(acct.jid).split('@')[0].split(':')[0];
-    return (ctx.mentionedJid ?? []).some((j) => String(j).split('@')[0].split(':')[0] === meu);
+    const meus = ownIds(info.account_id);
+    return (ctx.mentionedJid ?? []).some((j) => meus.has(userPart(j)));
   }
 
   function matchesPattern(binding, text) {
@@ -224,6 +230,11 @@ export function createResponder(db, wa) {
       withinLimits, countAnswer, lastAnswerAt, hourly, seen, dedupe,
     },
   };
+}
+
+// "5511999@s.whatsapp.net" / "123:4@lid" -> "5511999" / "123"
+function userPart(j) {
+  return j ? String(j).split('@')[0].split(':')[0] : '';
 }
 
 function safeArr(s) {

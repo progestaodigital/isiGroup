@@ -63,7 +63,7 @@ const VERSION_FETCH_TIMEOUT_MS = 5_000;
 // chip sem QR em redes que bloqueiam o raw.githubusercontent.com. E `version:
 // undefined` faz o makeWASocket quebrar (lê `.join` de undefined). Rebumpar esta
 // constante quando o WhatsApp parar de aceita-la.
-export const FALLBACK_WA_VERSION = [2, 3000, 1043857760];
+export const FALLBACK_WA_VERSION = [2, 3000, 1056491763];
 const WA_VERSION_CACHE_FILE = 'wa-web-version.json';
 
 function isValidWaVersion(v) {
@@ -607,6 +607,20 @@ function createSession({ db, accountId, sessionDir, getHandlers }) {
         rm(sessionDir, { recursive: true, force: true }).catch(() => {});
         const motivo = loggedOut ? 'logout' : 'sessao corrompida (badSession)';
         console.error(`[wa:${accountId}] ${motivo} — credenciais limpas p/ novo QR.`);
+      } else if (code === DisconnectReason.connectionReplaced) {
+        // 440: as MESMAS credenciais conectaram em outro processo (app aberto 2x,
+        // outro PC com a pasta copiada). Reconectar aqui derruba o outro, que
+        // reconecta e derruba este — ping-pong eterno. Para e deixa o outro ficar.
+        state.status = 'disconnected';
+        state.qr = null;
+        state.retrying = false;
+        reconnectAttempts = 0;
+        clearTimeout(reconnectTimer);
+        state.last_error =
+          'Esta sessão foi aberta em outro lugar (code 440). Feche outras janelas do isigroup ' +
+          '(veja no Gerenciador de Tarefas) e clique em Conectar.';
+        db.prepare("UPDATE accounts SET status = 'disconnected' WHERE id = ?").run(accountId);
+        console.error(`[wa:${accountId}] sessao substituida por outra conexao (440) — sem auto-reconexao.`);
       } else if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
         // Esgotou as tentativas rapidas. NAO desiste: desacelera para 1/min e
         // segue tentando, para se curar sozinho quando a rede voltar. O erro

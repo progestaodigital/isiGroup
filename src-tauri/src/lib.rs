@@ -106,6 +106,16 @@ fn get_app_version(app: tauri::AppHandle) -> String {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        // Tem que ser o 1o plugin. Abrir o programa de novo so traz a janela
+        // existente: 2 processos dividiriam banco e logins, e o WhatsApp
+        // derrubaria um ao outro (code 440) em loop. Nao limita chips.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())

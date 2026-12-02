@@ -1,7 +1,9 @@
 ## Correções
 
-### Erro "Error opening file for writing" na instalação
-Em alguns computadores, o antivírus bloqueava arquivos de exemplo que vinham junto com o instalador, e a instalação parava com "Error opening file for writing". Esses arquivos não eram usados pelo app e foram removidos do instalador.
+### Agente de IA não respondia quando era mencionado
+O WhatsApp mudou a forma como identifica as pessoas dentro dos grupos, e o agente de IA deixou de reconhecer quando alguém o mencionava ou respondia a uma mensagem dele. Agora o agente volta a responder normalmente no modo "quando mencionado".
 
-### "Sem conexão" ao abrir o app mesmo com internet
-Quando o serviço interno do isiGroup não conseguia iniciar (por exemplo, bloqueado pelo antivírus), o app mostrava "Sem conexão". Agora ele mostra **"Falha ao iniciar"**, com um detalhe técnico que você pode enviar ao suporte.
+### WhatsApp desconectando sozinho
+- Se o isiGroup for aberto duas vezes, as duas janelas disputavam a mesma conexão e o WhatsApp ficava caindo e voltando sem parar. Agora o programa só abre uma vez: clicar no atalho de novo apenas traz a janela que já está aberta (os chips do plano Pro continuam todos funcionando nessa mesma janela).
+- Se a mesma conexão for aberta em outro lugar, o chip para de tentar reconectar e mostra o aviso **"Esta sessão foi aberta em outro lugar"**, em vez de ficar caindo em loop.
+- Biblioteca de conexão com o WhatsApp atualizada para a versão estável mais recente.
