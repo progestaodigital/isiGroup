@@ -54,6 +54,9 @@ const MAX_RECONNECT_ATTEMPTS = 5;
 // alguem clicar em Conectar (sem chip, nao ha evento, logo nao ha webhook).
 // Logout e badSession continuam parando de vez: esses exigem QR novo.
 const SLOW_RETRY_MS = 60_000;
+// 500 (badSession) seguidos, sem conexao aberta no meio, para tratar a sessao
+// como corrompida e apagar as creds. Um 500 isolado e transitorio (ver close).
+const BAD_SESSION_STREAK = 3;
 // Teto para a busca da versao do WhatsApp Web. Ver fetchWaVersion abaixo.
 const VERSION_FETCH_TIMEOUT_MS = 5_000;
 // Versao conhecida-boa do WhatsApp Web, capturada em 2026-08-17. FALLBACK quando
@@ -415,6 +418,7 @@ function createSession({ db, accountId, sessionDir, getHandlers }) {
   let starting = false;
   let reconnectAttempts = 0;
   let reconnectTimer = null;
+  let badSessionStreak = 0; // 500 seguidos sem 'open' no meio
 
   // Caches para enriquecer os webhooks: nome (pushName/contatos) e telefone por id.
   const nameById = new Map();
@@ -437,7 +441,11 @@ function createSession({ db, accountId, sessionDir, getHandlers }) {
   }
 
   async function start() {
-    if (starting || state.status === 'connected') return;
+    // `sock` vivo (connecting/qr/connected) = ja ha conexao: um 2o socket com as
+    // MESMAS creds faz o servidor derrubar um deles com 440 (connectionReplaced),
+    // que nao reconecta. Acontecia com "Conectar" clicado na janela entre o timer
+    // de reconexao disparar e o polling da UI (1,5s) refletir "connecting".
+    if (starting || sock) return;
     // Mata uma re-tentativa lenta pendente: vamos conectar agora de qualquer
     // forma, e um timer orfao dispararia no meio da conexao manual.
     clearTimeout(reconnectTimer);
@@ -463,7 +471,15 @@ function createSession({ db, accountId, sessionDir, getHandlers }) {
         ...proxyAgentFor(db, accountId), // { agent, fetchAgent } quando ha proxy
       });
 
-      sock.ev.on('creds.update', saveCreds);
+      // saveCreds rejeita se o writeFile falhar (antivirus/EBUSY no Windows) e o
+      // ev do Baileys e um EventEmitter comum: sem catch, derrubava o processo.
+      // Re-tenta 1x; o proximo creds.update regrava o objeto inteiro de qualquer forma.
+      sock.ev.on('creds.update', () => saveCreds().catch((e) => {
+        console.error(`[wa:${accountId}] falha ao gravar creds (${e?.code ?? e?.message}); re-tentando em 2s`);
+        setTimeout(() => saveCreds().catch((e2) =>
+          console.error(`[wa:${accountId}] creds nao gravadas: ${e2?.code ?? e2?.message}`)
+        ), 2000);
+      }));
       sock.ev.on('connection.update', (u) => onConnectionUpdate(u).catch((e) =>
         console.error(`[wa:${accountId}] erro no connection.update:`, e?.message)
       ));
@@ -550,6 +566,9 @@ function createSession({ db, accountId, sessionDir, getHandlers }) {
         }
       });
     } catch (err) {
+      // Socket criado pela metade nao pode ficar vivo nem travar o guard do start().
+      try { sock?.end?.(undefined); } catch { /* ja morto */ }
+      sock = null;
       state.status = 'disconnected';
       state.last_error = err?.message ?? String(err);
       console.error(`[wa:${accountId}] falha ao iniciar:`, state.last_error);
@@ -569,6 +588,7 @@ function createSession({ db, accountId, sessionDir, getHandlers }) {
 
     if (connection === 'open') {
       reconnectAttempts = 0;
+      badSessionStreak = 0;
       state.retrying = false;
       clearTimeout(reconnectTimer);
       state.status = 'connected';
@@ -588,7 +608,13 @@ function createSession({ db, accountId, sessionDir, getHandlers }) {
     if (connection === 'close') {
       const code = lastDisconnect?.error?.output?.statusCode;
       const loggedOut = code === DisconnectReason.loggedOut;
-      const badSession = code === DisconnectReason.badSession;
+      // 500 e o codigo PADRAO do Baileys para qualquer stream:error sem codigo
+      // conhecido e para <failure> sem motivo — nao prova sessao corrompida.
+      // Apagar as creds no 1o 500 desvinculava chips saudaveis (pedia QR de novo).
+      // So apaga se o 500 se repetir sem nenhuma conexao aberta entre eles.
+      badSessionStreak = code === DisconnectReason.badSession ? badSessionStreak + 1 : 0;
+      const badSession = badSessionStreak >= BAD_SESSION_STREAK;
+      console.error(`[wa:${accountId}] conexao fechada: code=${code ?? '?'} motivo="${lastDisconnect?.error?.message ?? '?'}"`);
       state.me = null;
       sock = null;
 

@@ -29,6 +29,8 @@ pnpm tauri build             # build de produção (instalador NSIS); assina se 
   cd sidecar
   node --test src/spin.test.mjs   # 41 testes do motor de variação
   node --test src/activity.test.mjs  # aba Log: arquivamento do disparo recorrente + agregação
+  node --test --experimental-test-module-mocks src/connection.test.mjs  # ciclo de conexão (socket duplicado, 500, saveCreds) c/ Baileys falso
+  node --test src/diagnostics.test.mjs  # mascaramento do pacote "Exportar diagnóstico" (URL→host, telefone→4 últimos)
   node smoke/routes.mjs           # sobe o sidecar num DB temporário e bate nas rotas
   node smoke/dispatch.mjs         # roda o scheduler contra um `wa` falso (disparo por grupo)
   node smoke/automation.mjs       # dispara um gatilho de verdade (variáveis, rodízio)

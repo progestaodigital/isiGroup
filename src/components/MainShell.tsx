@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { check, Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
   Approval,
   LicenseState,
   clearLicense,
   decideApproval,
+  exportDiagnostics,
   getAppVersion,
   listApprovals,
   setSidecarEdition,
@@ -219,6 +220,25 @@ function ApprovalsBar() {
 }
 
 function SupportView() {
+  const [diag, setDiag] = useState<{ path: string; filename: string } | null>(null);
+  const [diagMsg, setDiagMsg] = useState("");
+  const [diagBusy, setDiagBusy] = useState(false);
+
+  async function exportarDiagnostico() {
+    setDiagBusy(true);
+    setDiagMsg("");
+    try {
+      const r = await exportDiagnostics();
+      setDiag(r);
+      revealItemInDir(r.path).catch(() => {});
+    } catch (e) {
+      setDiag(null);
+      setDiagMsg(`Não foi possível gerar o diagnóstico: ${String(e)}`);
+    } finally {
+      setDiagBusy(false);
+    }
+  }
+
   return (
     <div className="support-view">
       <div className="head-row">
@@ -226,8 +246,25 @@ function SupportView() {
           <h1>Suporte</h1>
           <p className="muted">Fale com nosso time de atendimento — tudo aqui dentro do isigroup.</p>
         </div>
-        <a className="link subtle" href={SUPPORT_URL} target="_blank" rel="noreferrer">Abrir em janela</a>
+        <div className="tags">
+          <button
+            className="link subtle"
+            onClick={exportarDiagnostico}
+            disabled={diagBusy}
+            title="Gera um .zip com o registro técnico do app (números e links mascarados) para enviar ao suporte"
+          >
+            {diagBusy ? "Gerando…" : "Exportar diagnóstico"}
+          </button>
+          <a className="link subtle" href={SUPPORT_URL} target="_blank" rel="noreferrer">Abrir em janela</a>
+        </div>
       </div>
+      {diag && (
+        <p className="muted small" role="status">
+          Diagnóstico salvo em <b>{diag.filename}</b> (pasta Downloads\isigroup). Envie esse arquivo ao suporte.{" "}
+          <button className="link subtle" onClick={() => revealItemInDir(diag.path).catch(() => {})}>Abrir pasta</button>
+        </p>
+      )}
+      {diagMsg && <p className="small err-text" role="alert">{diagMsg}</p>}
       <iframe
         className="support-frame"
         src={SUPPORT_URL}

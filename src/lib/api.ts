@@ -1149,3 +1149,7 @@ export interface ExportResult {
 export const getExportSummary = () => sidecar<ExportSummary>("/export/summary");
 export const runExport = (b: { sections: ExportSection[]; include_secrets: boolean; name?: string }) =>
   sidecar<ExportResult>("/export", { method: "POST", ...jbody(b) });
+
+// Pacote de diagnóstico (log mascarado + estado dos chips) para mandar ao suporte.
+export const exportDiagnostics = () =>
+  sidecar<{ path: string; filename: string; bytes: number }>("/diagnostics/export", { method: "POST" });

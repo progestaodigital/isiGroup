@@ -6,7 +6,8 @@
 import { createServer } from 'node:http';
 import { dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { rmSync, existsSync, readFileSync, copyFileSync, writeFileSync, mkdirSync, createReadStream } from 'node:fs';
+import { rmSync, existsSync, readFileSync, copyFileSync, writeFileSync, mkdirSync, createReadStream, appendFileSync, statSync, renameSync } from 'node:fs';
+import { inspect } from 'node:util';
 import { openDatabase } from './src/db.mjs';
 import { createWhatsApp } from './src/whatsapp.mjs';
 import { createScheduler, archiveRun } from './src/scheduler.mjs';
@@ -29,7 +30,8 @@ import {
   VARS_BROADCAST,
 } from './src/spin.mjs';
 import { zipSync } from 'fflate';
-import { homedir } from 'node:os';
+import { homedir, release as osRelease } from 'node:os';
+import { buildDiagnostics } from './src/diagnostics.mjs';
 
 // Nome/versão vêm do package.json (copiado ao lado deste módulo no bundle),
 // para o /health nunca defasar em relação à versão real publicada.
@@ -45,6 +47,32 @@ if (!TOKEN) {
   console.error('[sidecar] ISI_SIDECAR_TOKEN ausente — encerrando.');
   process.exit(1);
 }
+
+// Em producao o app e GUI: o stderr que o Rust repassa (eprintln!) nao chega a
+// lugar nenhum. Espelha console.error em <dados>/sidecar.log (codigos de queda
+// do WhatsApp, erros) para o suporte ter evidencia. Gira em 5 MB (1 copia .1).
+const LOG_PATH = join(dirname(DB_PATH), 'sidecar.log');
+const LOG_MAX = 5 * 1024 * 1024;
+const origError = console.error.bind(console);
+console.error = (...args) => {
+  origError(...args);
+  try {
+    if (existsSync(LOG_PATH) && statSync(LOG_PATH).size > LOG_MAX) renameSync(LOG_PATH, LOG_PATH + '.1');
+    const line = args.map((a) => (a instanceof Error ? a.stack : typeof a === 'string' ? a : inspect(a))).join(' ');
+    appendFileSync(LOG_PATH, `${new Date().toISOString()} ${line}\n`);
+  } catch { /* log e best-effort: nunca derruba o sidecar */ }
+};
+// Promise rejeitada sem dono encerra o Node (padrao desde o 15) e, com ele,
+// TODOS os chips — e o Rust nao reinicia o sidecar. Ex. comprovado: falha ao
+// gravar creds.json (antivirus/EBUSY) dentro do listener async do Baileys.
+process.on('unhandledRejection', (reason) => {
+  console.error('[sidecar] promise rejeitada sem tratamento (processo mantido):', reason);
+});
+// So registra: o processo segue o comportamento padrao (encerra) apos excecao.
+process.on('uncaughtExceptionMonitor', (err, origin) => {
+  console.error(`[sidecar] excecao fatal (${origin}):`, err);
+});
+console.error(`[sidecar] iniciando v${PKG.version} (node ${process.version})`);
 
 let db;
 try {
@@ -266,6 +294,29 @@ async function route(req, res, url) {
   if (match('POST', '/connection/logout')) {
     await wa.logout();
     return json(res, 200, wa.getState());
+  }
+
+  // Pacote de diagnostico (aba Suporte): log mascarado + estado dos chips.
+  // Sem gate de edicao — o Start tambem precisa mandar evidencia ao suporte.
+  if (match('POST', '/diagnostics/export')) {
+    const info = {
+      generated_at: new Date().toISOString(),
+      app_version: PKG.version,
+      node: process.version,
+      os: `${process.platform} ${osRelease()}`,
+      uptime_s: Math.round(process.uptime()),
+      edition: editionState.edition,
+      accounts: wa.listAccounts().map((a) => ({
+        id: a.id, label: a.label, jid: a.jid, status: a.status, retrying: a.retrying,
+        last_error: a.last_error, proxy_enabled: a.proxy_enabled, groups: a.groups,
+      })),
+    };
+    const bytes = buildDiagnostics({ logPath: LOG_PATH, info });
+    const filename = `isigroup-diagnostico-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.zip`;
+    mkdirSync(exportDir, { recursive: true });
+    const destino = join(exportDir, filename);
+    writeFileSync(destino, bytes);
+    return json(res, 200, { path: destino, filename, bytes: bytes.length });
   }
 
   // --- Contas / chips (multi-chip, Milestone 2) ---
