@@ -91,7 +91,8 @@ body::before {
   background: var(--c);
   filter: blur(140px);
   opacity: 0.1;
-  animation: breathe 10s ease-in-out infinite;
+  /* estatico: animar algo atras dos paineis de vidro (backdrop-filter) obrigava
+     a GPU a refazer o desfoque de todos eles a cada quadro, com o app parado */
 }
 
 body::after {
@@ -109,7 +110,6 @@ body::after {
     radial-gradient(1.5px 1.5px at 610px 430px, #fff, transparent),
     radial-gradient(1.5px 1.5px at 360px 760px, #fff, transparent);
   background-size: 600px 600px, 600px 600px, 600px 600px, 900px 900px, 900px 900px, 900px 900px;
-  animation: stars 180s linear infinite;
 }
 
 #root::before {
@@ -124,15 +124,6 @@ body::after {
   mask-image: radial-gradient(circle at 60% 30%, #000 10%, transparent 70%);
 }
 
-@keyframes breathe {
-  0%, 100% { transform: scale(1); opacity: 0.1; }
-  50% { transform: scale(1.08); opacity: 0.14; }
-}
-/* 180s = 3 voltas da camada de 600px (60s cada) e 2 da de 900px (90s cada) */
-@keyframes stars {
-  from { background-position: 0 0, 0 0, 0 0, 0 0, 0 0, 0 0; }
-  to { background-position: 0 -1800px, 0 -1800px, 0 -1800px, 0 -1800px, 0 -1800px, 0 -1800px; }
-}
 
 h1, h2, h3 { letter-spacing: -0.04em; font-weight: 700; }
 
@@ -327,7 +318,7 @@ button.cta {
     linear-gradient(var(--bg), var(--bg)) padding-box,
     conic-gradient(from var(--ang), transparent 0%, var(--c) 5%, var(--c) 30%, transparent 40%, transparent 100%) border-box;
   box-shadow: 0 0 40px -14px var(--c);
-  animation: spin-border 2.5s linear infinite;
+  animation: spin-border 2.5s linear 3; /* finito: animacao eterna = GPU sempre ativa */
 }
 button.cta::after {
   content: "";
@@ -530,8 +521,8 @@ button.cta::after {
   margin-right: 10px;
   vertical-align: middle;
 }
-.dot.on { background: var(--c); animation: ping 1.8s var(--ease-in) infinite; }
-.dot.warn { background: var(--warn); animation: ping-warn 1.8s var(--ease-in) infinite; }
+.dot.on { background: var(--c); animation: ping 1.8s var(--ease-in) 3; }
+.dot.warn { background: var(--warn); animation: ping-warn 1.8s var(--ease-in) 3; }
 .dot.off { background: var(--weak); animation: none; }
 
 .qr-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 14px 0; }
@@ -807,11 +798,6 @@ input[type="file"]::file-selector-button {
   0% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--warn) 70%, transparent); }
   100% { box-shadow: 0 0 0 9px transparent; }
 }
-@keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-8px); }
-}
-.float-anim { animation: float 6s infinite ease-in-out; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
