@@ -8,11 +8,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const sockets = [];
+const configs = [];
 let saveCredsImpl = async () => {};
 const DisconnectReason = { loggedOut: 401, badSession: 500, connectionReplaced: 440 };
 const fakeBaileys = {
-  makeWASocket: () => {
-    const s = { ev: new EventEmitter(), authState: { creds: {} }, user: null, end() {}, logout: async () => {} };
+  makeWASocket: (config) => {
+    configs.push(config);
+    const s = {
+      ev: new EventEmitter(), authState: { creds: {} }, user: { id: '5521900000000@s.whatsapp.net' }, end() {}, logout: async () => {},
+      sendMessage: async (jid, content) => ({ key: { id: 'MSG' + sockets.length, remoteJid: jid, fromMe: true }, message: { conversation: content.text } }),
+    };
     sockets.push(s);
     return s;
   },
@@ -20,6 +25,8 @@ const fakeBaileys = {
   DisconnectReason,
   fetchLatestBaileysVersion: async () => ({ isLatest: true, version: [2, 3000, 1] }),
   jidNormalizedUser: (j) => j,
+  // proto real nao cabe no mock; JSON basta para provar o caminho grava->le
+  proto: { Message: { encode: (m) => ({ finish: () => Buffer.from(JSON.stringify(m)) }), decode: (b) => JSON.parse(Buffer.from(b).toString()) } },
 };
 mock.module('@whiskeysockets/baileys', { namedExports: fakeBaileys, defaultExport: fakeBaileys.makeWASocket });
 
@@ -71,4 +78,18 @@ test('falha ao gravar creds nao vira rejeicao sem tratamento', async () => {
   process.off('unhandledRejection', onUnhandled);
   saveCredsImpl = async () => {};
   assert.equal(unhandled, null);
+});
+
+test('mensagem enviada e achada pelo getMessage (pedido de reenvio), mesmo apos reiniciar', async () => {
+  await wa.startAccount(1);
+  sockets.at(-1).ev.emit('connection.update', { connection: 'open' });
+  await tick();
+  const sent = await wa.sendDirect('5521911112222@s.whatsapp.net', 'oi lead');
+  // recibo de reenvio chega com o jid @lid do lead: a busca e pelo id
+  assert.deepEqual(await configs.at(-1).getMessage({ remoteJid: '999@lid', id: sent.key.id }), { conversation: 'oi lead' });
+  const wa2 = createWhatsApp(db, root); // "reiniciou o app": cache em memoria do Baileys se perdeu
+  await wa2.startAccount(1);
+  assert.deepEqual(await configs.at(-1).getMessage({ id: sent.key.id }), { conversation: 'oi lead' });
+  assert.equal(await configs.at(-1).getMessage({ id: 'NAO-EXISTE' }), undefined);
+  await wa2.logoutAccount(1);
 });

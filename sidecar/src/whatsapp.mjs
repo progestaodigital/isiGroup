@@ -32,6 +32,7 @@ const {
   DisconnectReason,
   fetchLatestBaileysVersion,
   jidNormalizedUser,
+  proto,
 } = baileys;
 
 // Logger silencioso compativel com a interface pino que a Baileys espera.
@@ -57,6 +58,9 @@ const SLOW_RETRY_MS = 60_000;
 // 500 (badSession) seguidos, sem conexao aberta no meio, para tratar a sessao
 // como corrompida e apagar as creds. Um 500 isolado e transitorio (ver close).
 const BAD_SESSION_STREAK = 3;
+// Quanto tempo uma mensagem enviada fica disponivel para reenvio (getMessage).
+// shortcut: lead offline por mais que isso nao recebe o reenvio; subir se aparecer "Aguardando mensagem" antigo.
+const SENT_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
 // Teto para a busca da versao do WhatsApp Web. Ver fetchWaVersion abaixo.
 const VERSION_FETCH_TIMEOUT_MS = 5_000;
 // Versao conhecida-boa do WhatsApp Web, capturada em 2026-08-17. FALLBACK quando
@@ -419,6 +423,41 @@ function createSession({ db, accountId, sessionDir, getHandlers }) {
   let reconnectAttempts = 0;
   let reconnectTimer = null;
   let badSessionStreak = 0; // 500 seguidos sem 'open' no meio
+  let lastSentPrune = 0;
+
+  // Todo envio passa por aqui: guarda o proto enviado para o getMessage do
+  // Baileys responder aos pedidos de reenvio ("Aguardando mensagem" no lead).
+  async function send(jid, content, opts) {
+    const sent = await sock.sendMessage(jid, content, opts);
+    try {
+      if (sent?.key?.id && sent.message) {
+        const now = Date.now();
+        db.prepare(
+          'INSERT OR REPLACE INTO sent_messages (msg_id, account_id, remote_jid, message, created_at) VALUES (?, ?, ?, ?, ?)'
+        ).run(sent.key.id, accountId, sent.key.remoteJid ?? jid, proto.Message.encode(sent.message).finish(), now);
+        if (now - lastSentPrune > 6 * 60 * 60 * 1000) {
+          lastSentPrune = now;
+          db.prepare('DELETE FROM sent_messages WHERE created_at < ?').run(now - SENT_KEEP_MS);
+        }
+      }
+    } catch (e) {
+      console.error(`[wa:${accountId}] nao guardou a mensagem enviada p/ reenvio: ${e?.message}`);
+    }
+    return sent;
+  }
+
+  // Busca por id (o recibo de reenvio pode vir com o jid @lid do destinatario,
+  // diferente do @s.whatsapp.net usado no envio).
+  async function getMessage(key) {
+    try {
+      const row = key?.id && db.prepare('SELECT message FROM sent_messages WHERE msg_id = ?').get(key.id);
+      if (row) return proto.Message.decode(row.message);
+      console.error(`[wa:${accountId}] pedido de reenvio da msg ${key?.id} sem registro (enviada fora do app ou expirada)`);
+    } catch (e) {
+      console.error(`[wa:${accountId}] getMessage falhou: ${e?.message}`);
+    }
+    return undefined;
+  }
 
   // Caches para enriquecer os webhooks: nome (pushName/contatos) e telefone por id.
   const nameById = new Map();
@@ -468,6 +507,7 @@ function createSession({ db, accountId, sessionDir, getHandlers }) {
         logger: silentLogger,
         browser: ['isigroup', 'Chrome', '1.0'],
         markOnlineOnConnect: false,
+        getMessage,
         ...proxyAgentFor(db, accountId), // { agent, fetchAgent } quando ha proxy
       });
 
@@ -943,7 +983,7 @@ function createSession({ db, accountId, sessionDir, getHandlers }) {
       payload = { ...payload, generateHighQualityLinkPreview: true };
     }
 
-    return sock.sendMessage(jid, payload);
+    return send(jid, payload);
   }
 
   function isConnected() {
@@ -953,12 +993,12 @@ function createSession({ db, accountId, sessionDir, getHandlers }) {
   async function replyText(jid, text, quotedKeyOrMsg) {
     if (!isConnected()) throw new Error('WhatsApp nao conectado');
     const opts = quotedKeyOrMsg ? { quoted: quotedKeyOrMsg } : {};
-    return sock.sendMessage(jid, { text }, opts);
+    return send(jid, { text }, opts);
   }
 
   async function sendDirect(toJid, text) {
     if (!isConnected()) throw new Error('WhatsApp nao conectado');
-    return sock.sendMessage(toJid, { text });
+    return send(toJid, { text });
   }
 
   async function removeParticipant(jid, participant) {
@@ -970,7 +1010,7 @@ function createSession({ db, accountId, sessionDir, getHandlers }) {
   // que este chip seja admin (regra do WhatsApp). `key` = m.key do evento recebido.
   async function deleteMessage(jid, key) {
     if (!isConnected()) throw new Error('WhatsApp nao conectado');
-    return sock.sendMessage(jid, { delete: key });
+    return send(jid, { delete: key });
   }
 
   async function isParticipantAdmin(jid, participant) {
