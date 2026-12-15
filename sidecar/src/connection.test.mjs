@@ -92,4 +92,9 @@ test('mensagem enviada e achada pelo getMessage (pedido de reenvio), mesmo apos 
   assert.deepEqual(await configs.at(-1).getMessage({ id: sent.key.id }), { conversation: 'oi lead' });
   assert.equal(await configs.at(-1).getMessage({ id: 'NAO-EXISTE' }), undefined);
   await wa2.logoutAccount(1);
+  // outro chip nao reenvia mensagem do chip 1
+  const id2 = wa2.addAccount('Chip 2');
+  await wa2.startAccount(id2);
+  assert.equal(await configs.at(-1).getMessage({ id: sent.key.id }), undefined);
+  await wa2.logoutAccount(id2);
 });

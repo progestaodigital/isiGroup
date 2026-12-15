@@ -446,11 +446,14 @@ function createSession({ db, accountId, sessionDir, getHandlers }) {
     return sent;
   }
 
-  // Busca por id (o recibo de reenvio pode vir com o jid @lid do destinatario,
-  // diferente do @s.whatsapp.net usado no envio).
+  // Busca por id + chip. Nao confere o destinatario: o recibo de reenvio pode vir
+  // com o jid @lid, diferente do @s.whatsapp.net do envio; o id e aleatorio e so
+  // quem recebeu a mensagem o conhece (o cache interno do Baileys tambem nao checa).
   async function getMessage(key) {
     try {
-      const row = key?.id && db.prepare('SELECT message FROM sent_messages WHERE msg_id = ?').get(key.id);
+      const row = key?.id && db
+        .prepare('SELECT message FROM sent_messages WHERE msg_id = ? AND account_id = ?')
+        .get(key.id, accountId);
       if (row) return proto.Message.decode(row.message);
       console.error(`[wa:${accountId}] pedido de reenvio da msg ${key?.id} sem registro (enviada fora do app ou expirada)`);
     } catch (e) {
