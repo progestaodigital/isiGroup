@@ -1,3 +1,1 @@
-- Novo banner na Visão geral, que muda a cada abertura do app.
-- Link do grupo VIP atualizado.
-- Plano Start: convite para desbloquear o Pro gratuitamente enviando um depoimento.
+- Correção: em alguns computadores, clicar para anexar uma mídia (ou escolher qualquer arquivo) não abria a janela de seleção. Agora a janela é aberta pelo próprio app, com o seletor nativo do Windows.
