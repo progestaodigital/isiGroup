@@ -65,6 +65,9 @@ const UPDATE_REPO = "isiGroup";
 
 export const getAppVersion = () => invoke<string>("get_app_version");
 
+// Conteúdo do painel isitools (banners/avisos); a chave de licença fica no Rust.
+export const panelGet = <T,>(resource: "banners" | "notices") => invoke<T>("panel_get", { resource });
+
 export interface ReleaseInfo {
   version: string; // tag sem 'v'
   name: string;

@@ -1032,3 +1032,31 @@ input[type="range"]:focus { box-shadow: 0 0 0 3px color-mix(in oklch, var(--c) 2
 
 .privacy-toggle { display: flex; align-items: center; gap: 10px; }
 .privacy-toggle .hint { margin: 0; }
+
+/* Banner do painel isitools: HTML isolado num iframe sandbox, altura do conteúdo */
+.panel-banner {
+  position: relative;
+  width: 100%;
+  margin: 14px 0;
+  border-radius: var(--radius-in);
+  overflow: hidden;
+}
+.panel-banner iframe { display: block; width: 100%; border: 0; }
+.panel-banner-hit { position: absolute; inset: 0; }
+.panel-banner-hit.link { cursor: pointer; }
+
+/* Aviso pop-up do painel */
+.notice-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.6);
+}
+.notice-modal { width: min(480px, 100%); max-height: 85vh; overflow: auto; }
+.notice-modal h2 { margin: 0 0 10px; }
+.notice-msg { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 18px; }
+.notice-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+.notice-dismiss { display: block; margin: 14px auto 0; font-size: 11px; }

@@ -1,1 +1,2 @@
-- Correção: em alguns computadores, clicar para anexar uma mídia (ou escolher qualquer arquivo) não abria a janela de seleção. Agora a janela é aberta pelo próprio app, com o seletor nativo do Windows.
+- Novidade: banners da Visão geral agora vêm do painel isitools, com conteúdo atualizado sem precisar de nova versão. A cada visita à Visão geral aparece um banner.
+- Novidade: avisos importantes da equipe isitools aparecem em uma janela com alerta sonoro. Alguns podem ser silenciados com "Não receber mais esta mensagem".

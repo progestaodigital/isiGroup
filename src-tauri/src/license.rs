@@ -107,6 +107,28 @@ pub fn mask_key(key: &str) -> String {
     format!("ISI-****-****-****-{tail}")
 }
 
+/// GET autenticado no painel (Bearer = license_key) para conteudo do produto
+/// (banners/avisos). So caminhos fixos: o front escolhe o recurso, nunca a URL.
+/// Erro (rede, 4xx/5xx, JSON invalido) volta como Err; quem chama usa o cache.
+pub async fn panel_get(resource: &str) -> Result<serde_json::Value, String> {
+    if !matches!(resource, "banners" | "notices") {
+        return Err("recurso desconhecido".into());
+    }
+    let key = load_key().ok_or("sem licenca")?;
+    let resp = reqwest::Client::new()
+        .get(format!("{}/v1/{resource}", api_base()))
+        .bearer_auth(key)
+        .timeout(std::time::Duration::from_secs(15))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    let status = resp.status();
+    if !status.is_success() {
+        return Err(format!("HTTP {}", status.as_u16()));
+    }
+    resp.json().await.map_err(|e| e.to_string())
+}
+
 // --- Keyring do OS ---
 
 pub fn load_key() -> Option<String> {

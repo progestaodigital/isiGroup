@@ -103,6 +103,12 @@ fn get_app_version(app: tauri::AppHandle) -> String {
     app.package_info().version.to_string()
 }
 
+/// Banners/avisos do painel isitools (o cache fica no front).
+#[tauri::command]
+async fn panel_get(resource: String) -> Result<serde_json::Value, String> {
+    license::panel_get(&resource).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -162,6 +168,7 @@ pub fn run() {
             clear_license,
             get_hwid_masked,
             get_app_version,
+            panel_get,
             openai_key::set_openai_key,
             openai_key::get_openai_key,
             openai_key::get_openai_key_masked,

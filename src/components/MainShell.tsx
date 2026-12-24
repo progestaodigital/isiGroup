@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { check, Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
   Approval,
   LicenseState,
@@ -24,6 +24,7 @@ import { aplicar, lerPreferencia, salvarPreferencia } from "../lib/privacy";
 import { PlansView } from "./PlansView";
 import { FaqView } from "./FaqView";
 import { BrandLogo } from "./Brand";
+import { PanelBanner, PanelNotices } from "./PanelContent";
 
 interface Props {
   license: LicenseState;
@@ -56,6 +57,7 @@ export function MainShell({ license, onLicenseChange }: Props) {
 
   return (
     <div className="screen app">
+      <PanelNotices />
       <aside className="sidebar">
         <div className="brand-row"><BrandLogo size={26} /></div>
         <nav>
@@ -275,42 +277,6 @@ function SupportView() {
   );
 }
 
-// Banners da Visão geral: um sorteado por abertura do app (não repete o da abertura anterior).
-// `--c`/`--c2` trocam a cor do .alert.highlight e do .cta.
-const BANNERS = [
-  {
-    id: "grupo",
-    title: "Entre em nosso grupo exclusivo",
-    text: "",
-    cta: "Entrar no grupo",
-    url: "https://chat.whatsapp.com/Ex2Egl9WpHG3KhC6ikZjFr?s=cl&p=i&iam=2",
-    color: { "--c": "oklch(0.6 0.17 250)", "--c2": "oklch(0.76 0.13 250)" },
-    proToo: true,
-  },
-  {
-    id: "depoimento",
-    title: "Desbloqueie o plano Pro gratuitamente",
-    text: "Envie um depoimento sobre a ferramenta e transforme a sua assinatura em uma assinatura do plano Pro.",
-    cta: "Enviar depoimento",
-    url: `https://wa.me/5521997700023?text=${encodeURIComponent("Eu gostaria de enviar o meu depoimento do isigroup e desbloquear o plano Pro.")}`,
-    color: { "--c": "oklch(0.68 0.18 50)", "--c2": "oklch(0.8 0.15 60)" },
-    proToo: false,
-    more: { label: "Ver recursos do plano Pro", url: "https://isitools.com.br/isigroup/recursos#comparar" },
-  },
-] as const;
-
-let bannerDaSessao: (typeof BANNERS)[number] | null = null;
-function bannerDaAbertura(isPro: boolean) {
-  if (bannerDaSessao && (bannerDaSessao.proToo || !isPro)) return bannerDaSessao;
-  const opcoes = BANNERS.filter((b) => b.proToo || !isPro);
-  let ultimo: string | null = null;
-  try { ultimo = localStorage.getItem("isi.banner"); } catch {}
-  const novos = opcoes.length > 1 ? opcoes.filter((b) => b.id !== ultimo) : opcoes;
-  bannerDaSessao = novos[Math.floor(Math.random() * novos.length)];
-  try { localStorage.setItem("isi.banner", bannerDaSessao.id); } catch {}
-  return bannerDaSessao;
-}
-
 function Overview({
   license,
   onGo,
@@ -322,7 +288,6 @@ function Overview({
   privacidade: boolean;
   setPrivacidade: (v: boolean) => void;
 }) {
-  const banner = bannerDaAbertura(license.edition === "pro");
   return (
     <div>
       <h1>Visão geral</h1>
@@ -330,22 +295,7 @@ function Overview({
 
       <UpdateBanner />
 
-      <div className="alert highlight" style={banner.color as React.CSSProperties}>
-        <div>
-          <span className="alert-title">{banner.title}</span>
-          {banner.text && <span className="muted">{banner.text}</span>}
-          {"more" in banner && (
-            <a
-              href={banner.more.url}
-              onClick={(e) => { e.preventDefault(); openUrl(banner.more.url); }}
-              style={{ display: "block", marginTop: 8, color: "var(--c2)", textDecoration: "underline" }}
-            >
-              &gt;&gt; {banner.more.label}
-            </a>
-          )}
-        </div>
-        <button type="button" className="cta" onClick={() => openUrl(banner.url)}>{banner.cta}</button>
-      </div>
+      <PanelBanner />
 
       <div className="card">
         <label className="check privacy-toggle">
