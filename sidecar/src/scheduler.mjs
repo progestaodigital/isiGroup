@@ -248,10 +248,17 @@ export function createScheduler(db, wa, editionState) {
     const today = localDate(now);
 
     const recs = db
-      .prepare("SELECT * FROM schedules WHERE kind = 'recurring' AND status = 'active'")
+      .prepare("SELECT id FROM schedules WHERE kind = 'recurring' AND status = 'active'")
       .all();
+    const getRow = db.prepare("SELECT * FROM schedules WHERE id = ? AND status = 'active'");
 
-    for (const s of recs) {
+    for (const { id } of recs) {
+      // Rele a linha AQUI, nao antes do loop: os ticks se sobrepoem (setInterval
+      // nao espera o await), e enquanto este tick enviava outro agendamento um
+      // tick paralelo pode ter disparado este. Com a linha velha, last_run_at
+      // ainda nao era hoje -> repunha os alvos e reenviava tudo (disparo dobrado).
+      const s = getRow.get(id);
+      if (!s) continue;
       if (s.recur_dow !== dow) continue;
       // Filtro opcional de paridade da semana ISO (semanas pares/impares).
       // Sem filtro, weekAllows e sempre true (comportamento de toda semana).
