@@ -1,2 +1,1 @@
-- Novidade: banners da Visão geral agora vêm do painel isitools, com conteúdo atualizado sem precisar de nova versão. A cada visita à Visão geral aparece um banner.
-- Novidade: avisos importantes da equipe isitools aparecem em uma janela com alerta sonoro. Alguns podem ser silenciados com "Não receber mais esta mensagem".
+- Correção: agendamentos recorrentes com o mesmo dia e horário (por exemplo, um agendamento e a cópia feita em "Duplicar", ou vários atrasados que saíam juntos ao abrir o app) podiam ser enviados de novo, fora do horário. Agora cada recorrente sai uma única vez por dia.
